@@ -498,6 +498,39 @@ async function translateMyMemory(text, langpair) {
   }
 }
 
+/* ---- 文本资源 gzip：data.json 从 7.8MB 压到约 1.5MB，公网带宽友好 ---- */
+const COMPRESSIBLE = new Set(['.json', '.js', '.css', '.md', '.txt', '.svg', '.html']);
+const gzipCache = new Map();
+
+function acceptsGzip(req) {
+  return /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+}
+
+function sendMaybeGzip(req, res, buf, contentType, cacheControl) {
+  const useGzip = acceptsGzip(req) && buf.length > 1400;
+  if (!useGzip) {
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': buf.length,
+      'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff'
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(buf);
+  }
+  const body = zlib.gzipSync(buf, { level: 6 });
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Encoding': 'gzip',
+    'Content-Length': body.length,
+    'Vary': 'Accept-Encoding',
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff'
+  });
+  if (req.method === 'HEAD') return res.end();
+  return res.end(body);
+}
+
 async function serveStatic(req, res, rel) {
   if (!isPublicFile(rel)) return text(res, 404, 'Not found');
   const filePath = path.join(ROOT, rel);
@@ -508,32 +541,32 @@ async function serveStatic(req, res, rel) {
     if (m) {
       const bundle = await loadIssuesBundle();
       const md = bundle[m[1]];
-      if (md) {
-        const body = Buffer.from(md, 'utf8');
-        res.writeHead(200, {
-          'Content-Type': 'text/markdown; charset=utf-8',
-          'Content-Length': body.length,
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff'
-        });
-        if (req.method === 'HEAD') return res.end();
-        return res.end(body);
-      }
+      if (md) return sendMaybeGzip(req, res, Buffer.from(md, 'utf8'), 'text/markdown; charset=utf-8', 'no-store');
     }
     return text(res, 404, 'Not found');
   }
 
   const ext = path.extname(filePath).toLowerCase();
-  const headers = {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Content-Length': stat.size,
-    'Cache-Control': rel === 'index.html' ? 'no-cache' : 'no-store',
-    'X-Content-Type-Options': 'nosniff'
-  };
-  res.writeHead(200, headers);
-  if (req.method === 'HEAD') return res.end();
-  const buf = await fs.readFile(filePath);
-  res.end(buf);
+  const contentType = MIME[ext] || 'application/octet-stream';
+  const cacheControl = rel === 'index.html' ? 'no-cache' : 'no-store';
+
+  if (!COMPRESSIBLE.has(ext)) {
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': stat.size,
+      'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff'
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(await fs.readFile(filePath));
+  }
+
+  let buf = gzipCache.get(rel);
+  if (!buf || buf.mtimeMs !== stat.mtimeMs || buf.size !== stat.size) {
+    buf = { mtimeMs: stat.mtimeMs, size: stat.size, data: await fs.readFile(filePath) };
+    gzipCache.set(rel, buf);
+  }
+  return sendMaybeGzip(req, res, buf.data, contentType, cacheControl);
 }
 
 async function handleApi(req, res, url) {
