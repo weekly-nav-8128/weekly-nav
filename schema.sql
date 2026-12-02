@@ -11,8 +11,12 @@ CREATE TABLE IF NOT EXISTS site_auth (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO site_auth (username, password_md5, active)
-VALUES ('weekly', MD5('23457'), 1);
+-- 初始密码不写死在这里。服务启动时会用环境变量 SITE_PASSWORD 执行：
+--   INSERT IGNORE INTO site_auth (username, password_md5, active)
+--   VALUES ('weekly', MD5('<SITE_PASSWORD>'), 1);
+-- 需要手工初始化时，把下面占位符替换成实际密码再执行：
+-- INSERT IGNORE INTO site_auth (username, password_md5, active)
+-- VALUES ('weekly', MD5('<SITE_PASSWORD>'), 1);
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
   token CHAR(64) NOT NULL PRIMARY KEY,
