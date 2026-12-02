@@ -1,0 +1,10 @@
+node_modules/
+.tmp-*
+.tmp-mysql/
+.env
+.env.local
+*.log
+.DS_Store
+origins/
+issues/
+scripts/

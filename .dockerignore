@@ -1,0 +1,11 @@
+node_modules
+.tmp-mysql
+.tmp-cookies.txt
+.tmp-cookies2.txt
+.tmp-*
+.env
+*.log
+.DS_Store
+.git
+origins
+issues

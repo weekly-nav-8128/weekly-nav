@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: weekly-nav
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: true
+      - key: SITE_USERNAME
+        value: weekly
+      - key: SITE_PASSWORD
+        sync: false
+      - key: MM_EMAIL
+        sync: false
+      - key: SESSION_TTL_SECONDS
+        value: 86400
